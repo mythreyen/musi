@@ -22,6 +22,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var currentPanelSide: PanelSide = .center
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--snapshot") {
+            SnapshotGenerator.generateAll()
+            exit(0)
+        }
+
         musicController = MusicController()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -247,6 +252,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         panel.setFrame(startFrame, display: false)
         panel.alphaValue = 0
+        musicController.isUIVisible = true
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
 
@@ -267,6 +273,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func hideMainPanel() {
         musicController.playlistExpanded = false
+        musicController.isUIVisible = lyricsPanel?.isVisible ?? false
         
         if panel.childWindows?.contains(lyricsPanel) == true {
             panel.removeChildWindow(lyricsPanel)
@@ -312,6 +319,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Lyrics Window Logic
     
     private func toggleLyricsPanel(show: Bool) {
+        musicController.isUIVisible = (panel?.isVisible ?? false) || show
         if show {
             let target = calculateTargetLyricsFrame()
             let finalFrame = target.frame
@@ -625,15 +633,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if preferencesController == nil || preferencesController?.window == nil {
             preferencesController = PreferencesWindowController(musicController: self.musicController)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            if let window = self.preferencesController?.window {
-                window.center()
-                window.makeKeyAndOrderFront(nil)
-            } else {
-                self.preferencesController?.showWindow(nil)
-            }
-            NSApp.activate(ignoringOtherApps: true)
+        if let window = self.preferencesController?.window {
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            self.preferencesController?.showWindow(nil)
         }
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

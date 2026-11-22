@@ -13,20 +13,22 @@ struct LiquidGlassCircleBackground: View {
     var isMain: Bool = false
     var tint: Color? = nil
     
+    @Environment(\.colorScheme) private var colorScheme
+    private var isLight: Bool { colorScheme == .light }
+    
     var body: some View {
         ZStack {
-            // 1. Physical glass substrate (Frosted blur)
+            // 1. Physical glass substrate (high performance optical fill)
             Circle()
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
+                .fill(isLight ? Color.white.opacity(isHovered ? 0.35 : 0.20) : Color.white.opacity(isHovered ? 0.12 : 0.06))
             
             // 2. Volumetric glass refraction fill
             Circle()
                 .fill(
                     LinearGradient(
                         colors: [
-                            (tint ?? .white).opacity(isActive ? (isMain ? 0.38 : 0.30) : (isHovered ? 0.22 : (isMain ? 0.18 : 0.10))),
-                            (tint ?? .white).opacity(isActive ? (isMain ? 0.24 : 0.18) : (isHovered ? 0.10 : (isMain ? 0.08 : 0.04)))
+                            (tint ?? (isLight ? Color.black : Color.white)).opacity(isActive ? (isMain ? 0.38 : 0.30) : (isHovered ? (isLight ? 0.12 : 0.22) : (isMain ? (isLight ? 0.08 : 0.18) : (isLight ? 0.04 : 0.10)))),
+                            (tint ?? (isLight ? Color.black : Color.white)).opacity(isActive ? (isMain ? 0.24 : 0.18) : (isHovered ? (isLight ? 0.06 : 0.10) : (isMain ? (isLight ? 0.04 : 0.08) : (isLight ? 0.02 : 0.04))))
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -38,8 +40,8 @@ struct LiquidGlassCircleBackground: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(isHovered ? 0.48 : (isMain ? 0.40 : 0.32)),
-                            Color.white.opacity(isHovered ? 0.20 : (isMain ? 0.16 : 0.10)),
+                            Color.white.opacity(isHovered ? (isLight ? 0.65 : 0.48) : (isMain ? (isLight ? 0.55 : 0.40) : (isLight ? 0.45 : 0.32))),
+                            Color.white.opacity(isHovered ? (isLight ? 0.30 : 0.20) : (isMain ? (isLight ? 0.22 : 0.16) : (isLight ? 0.15 : 0.10))),
                             Color.clear
                         ],
                         startPoint: .top,
@@ -54,7 +56,7 @@ struct LiquidGlassCircleBackground: View {
                     LinearGradient(
                         colors: [
                             Color.clear,
-                            Color.white.opacity(isHovered ? 0.16 : 0.09)
+                            Color.white.opacity(isHovered ? (isLight ? 0.22 : 0.16) : (isLight ? 0.14 : 0.09))
                         ],
                         startPoint: .center,
                         endPoint: .bottom
@@ -67,9 +69,9 @@ struct LiquidGlassCircleBackground: View {
                 .strokeBorder(
                     LinearGradient(
                         colors: [
-                            (tint ?? .white).opacity(isActive ? 0.75 : (isHovered ? 0.58 : 0.38)),
-                            Color.white.opacity(isHovered ? 0.28 : 0.14),
-                            Color.white.opacity(isHovered ? 0.38 : 0.22)
+                            (tint ?? (isLight ? Color.white : Color.white)).opacity(isActive ? 0.80 : (isHovered ? (isLight ? 0.70 : 0.58) : (isLight ? 0.55 : 0.38))),
+                            isLight ? Color.black.opacity(0.10) : Color.white.opacity(isHovered ? 0.28 : 0.14),
+                            isLight ? Color.black.opacity(0.18) : Color.white.opacity(isHovered ? 0.38 : 0.22)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -79,7 +81,7 @@ struct LiquidGlassCircleBackground: View {
         }
         // Dual-layer caustic depth & active glow bloom
         .shadow(
-            color: isActive && tint != nil ? tint!.opacity(0.4) : Color.black.opacity(isMain ? 0.35 : 0.22),
+            color: isActive && tint != nil ? tint!.opacity(isLight ? 0.28 : 0.4) : Color.black.opacity(isLight ? (isMain ? 0.14 : 0.08) : (isMain ? 0.35 : 0.22)),
             radius: isMain ? (isHovered ? 10 : 7) : (isHovered ? 5 : 3),
             x: 0,
             y: isMain ? 4 : 1.5
@@ -94,20 +96,22 @@ struct LiquidGlassCapsuleBackground: View {
     var isPressed: Bool = false
     var tint: Color? = nil
     
+    @Environment(\.colorScheme) private var colorScheme
+    private var isLight: Bool { colorScheme == .light }
+    
     var body: some View {
         ZStack {
-            // 1. Material base
+            // 1. Material base (high performance optical fill)
             Capsule()
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
+                .fill(isLight ? Color.white.opacity(isHovered ? 0.35 : 0.20) : Color.white.opacity(isHovered ? 0.12 : 0.06))
             
             // 2. Base refraction
             Capsule()
                 .fill(
                     LinearGradient(
                         colors: [
-                            (tint ?? .white).opacity(isActive ? 0.28 : (isHovered ? 0.20 : 0.10)),
-                            (tint ?? .white).opacity(isActive ? 0.16 : (isHovered ? 0.08 : 0.04))
+                            (tint ?? (isLight ? Color.black : Color.white)).opacity(isActive ? 0.28 : (isHovered ? (isLight ? 0.10 : 0.20) : (isLight ? 0.05 : 0.10))),
+                            (tint ?? (isLight ? Color.black : Color.white)).opacity(isActive ? 0.16 : (isHovered ? (isLight ? 0.04 : 0.08) : (isLight ? 0.02 : 0.04)))
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -118,8 +122,8 @@ struct LiquidGlassCapsuleBackground: View {
             VStack(spacing: 0) {
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(isHovered ? 0.44 : 0.32),
-                        Color.white.opacity(isHovered ? 0.16 : 0.08),
+                        Color.white.opacity(isHovered ? (isLight ? 0.60 : 0.44) : (isLight ? 0.45 : 0.32)),
+                        Color.white.opacity(isHovered ? (isLight ? 0.25 : 0.16) : (isLight ? 0.12 : 0.08)),
                         Color.clear
                     ],
                     startPoint: .top,
@@ -137,7 +141,7 @@ struct LiquidGlassCapsuleBackground: View {
                 LinearGradient(
                     colors: [
                         Color.clear,
-                        Color.white.opacity(isHovered ? 0.16 : 0.08)
+                        Color.white.opacity(isHovered ? (isLight ? 0.25 : 0.16) : (isLight ? 0.12 : 0.08))
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -152,9 +156,9 @@ struct LiquidGlassCapsuleBackground: View {
                 .strokeBorder(
                     LinearGradient(
                         colors: [
-                            (tint ?? .white).opacity(isActive ? 0.70 : (isHovered ? 0.52 : 0.34)),
-                            Color.white.opacity(isHovered ? 0.24 : 0.12),
-                            Color.white.opacity(isHovered ? 0.34 : 0.18)
+                            (tint ?? (isLight ? Color.white : Color.white)).opacity(isActive ? 0.70 : (isHovered ? (isLight ? 0.65 : 0.52) : (isLight ? 0.50 : 0.34))),
+                            isLight ? Color.black.opacity(0.08) : Color.white.opacity(isHovered ? 0.24 : 0.12),
+                            isLight ? Color.black.opacity(0.15) : Color.white.opacity(isHovered ? 0.34 : 0.18)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -163,7 +167,7 @@ struct LiquidGlassCapsuleBackground: View {
                 )
         }
         .shadow(
-            color: isActive && tint != nil ? tint!.opacity(0.35) : Color.black.opacity(isHovered ? 0.25 : 0.16),
+            color: isActive && tint != nil ? tint!.opacity(isLight ? 0.25 : 0.35) : Color.black.opacity(isLight ? (isHovered ? 0.12 : 0.06) : (isHovered ? 0.25 : 0.16)),
             radius: isHovered ? 6 : 3.5,
             x: 0,
             y: 2
@@ -179,20 +183,22 @@ struct LiquidGlassCardBackground: View {
     var isPressed: Bool = false
     var tint: Color? = nil
     
+    @Environment(\.colorScheme) private var colorScheme
+    private var isLight: Bool { colorScheme == .light }
+    
     var body: some View {
         ZStack {
-            // 1. Material base
+            // 1. Material base (high performance optical fill)
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
+                .fill(isLight ? Color.white.opacity(isHovered ? 0.40 : 0.25) : Color.white.opacity(isHovered ? 0.10 : 0.05))
             
             // 2. Base refraction
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
-                            (tint ?? .white).opacity(isActive ? 0.24 : (isHovered ? 0.16 : 0.07)),
-                            (tint ?? .white).opacity(isActive ? 0.14 : (isHovered ? 0.07 : 0.02))
+                            (tint ?? (isLight ? Color.black : Color.white)).opacity(isActive ? (isLight ? 0.22 : 0.24) : (isHovered ? (isLight ? 0.07 : 0.16) : (isLight ? 0.03 : 0.07))),
+                            (tint ?? (isLight ? Color.black : Color.white)).opacity(isActive ? (isLight ? 0.12 : 0.14) : (isHovered ? (isLight ? 0.03 : 0.07) : (isLight ? 0.01 : 0.02)))
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -203,8 +209,8 @@ struct LiquidGlassCardBackground: View {
             VStack(spacing: 0) {
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(isHovered ? 0.40 : 0.26),
-                        Color.white.opacity(isHovered ? 0.12 : 0.05),
+                        Color.white.opacity(isHovered ? (isLight ? 0.60 : 0.40) : (isLight ? 0.45 : 0.26)),
+                        Color.white.opacity(isHovered ? (isLight ? 0.20 : 0.12) : (isLight ? 0.10 : 0.05)),
                         Color.clear
                     ],
                     startPoint: .top,
@@ -221,9 +227,9 @@ struct LiquidGlassCardBackground: View {
                 .strokeBorder(
                     LinearGradient(
                         colors: [
-                            (tint ?? .white).opacity(isActive ? 0.70 : (isHovered ? 0.48 : 0.30)),
-                            Color.white.opacity(isHovered ? 0.22 : 0.09),
-                            Color.white.opacity(isHovered ? 0.32 : 0.16)
+                            (tint ?? (isLight ? Color.white : Color.white)).opacity(isActive ? 0.70 : (isHovered ? (isLight ? 0.65 : 0.48) : (isLight ? 0.50 : 0.30))),
+                            isLight ? Color.black.opacity(0.06) : Color.white.opacity(isHovered ? 0.22 : 0.09),
+                            isLight ? Color.black.opacity(0.12) : Color.white.opacity(isHovered ? 0.32 : 0.16)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -232,7 +238,7 @@ struct LiquidGlassCardBackground: View {
                 )
         }
         .shadow(
-            color: isActive && tint != nil ? tint!.opacity(0.35) : Color.black.opacity(isHovered ? 0.24 : 0.12),
+            color: isActive && tint != nil ? tint!.opacity(isLight ? 0.25 : 0.35) : Color.black.opacity(isLight ? (isHovered ? 0.10 : 0.05) : (isHovered ? 0.24 : 0.12)),
             radius: isHovered ? 8 : 4,
             x: 0,
             y: 2
@@ -256,6 +262,9 @@ struct LiquidGlassCircleButton: View {
     var helpText: String? = nil
     let action: () -> Void
     
+    @Environment(\.colorScheme) private var colorScheme
+    private var isLight: Bool { colorScheme == .light }
+    
     @State private var isHovered = false
     @State private var isPressed = false
     
@@ -267,7 +276,7 @@ struct LiquidGlassCircleButton: View {
                     isHovered: isHovered,
                     isPressed: isPressed,
                     isMain: isMain,
-                    tint: isActive ? (activeTint ?? .white) : nil
+                    tint: isActive ? (activeTint ?? (isLight ? Color.purple : Color.white)) : nil
                 )
                 
                 Image(systemName: icon)
@@ -275,9 +284,11 @@ struct LiquidGlassCircleButton: View {
                     .foregroundStyle(
                         isActive
                             ? Color.white
-                            : (isHovered ? Color.white : Color.white.opacity(0.75))
+                            : (isLight
+                                ? (isHovered ? Color(red: 0.10, green: 0.10, blue: 0.14) : Color(red: 0.22, green: 0.22, blue: 0.28))
+                                : (isHovered ? Color.white : Color.white.opacity(0.75)))
                     )
-                    .shadow(color: .black.opacity(0.4), radius: 2, x: 0, y: 1)
+                    .shadow(color: isLight ? Color.black.opacity(0.08) : Color.black.opacity(0.4), radius: isLight ? 1 : 2, x: 0, y: 1)
             }
             .frame(width: size, height: size)
             .scaleEffect(isPressed ? 0.92 : (isHovered ? 1.05 : 1.0))

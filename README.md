@@ -42,15 +42,29 @@ Musi is a lightweight menu-bar music controller designed for people who want imm
 
 ## Screenshots
 
-Use this section for polished product screenshots. Replace the placeholder paths with committed images when they are available.
+### Individual Player Layouts
 
 | Standard player | Mini player |
 |:---:|:---:|
 | <img src="docs/images/screenshot-standard.png" alt="Standard player layout" width="420"> | <img src="docs/images/screenshot-mini.png" alt="Mini player layout" width="420"> |
 
-| Compact player | Live lyrics |
+| Compact player | Settings (Dark Mode) |
 |:---:|:---:|
-| <img src="docs/images/screenshot-compact.png" alt="Compact player layout" width="420"> | <img src="docs/images/screenshot-lyrics.png" alt="Live synchronized lyrics window" width="420"> |
+| <img src="docs/images/screenshot-compact.png" alt="Compact player layout" width="420"> | <img src="docs/images/screenshot-settings-dark.png" alt="Settings menu in Dark Mode" width="420"> |
+
+### Lyrics Window for Each View
+
+| Standard with Live Lyrics | Standalone Lyrics (Standard) |
+|:---:|:---:|
+| <img src="docs/images/screenshot-standard-lyrics.png" alt="Standard player with live lyrics" width="420"> | <img src="docs/images/screenshot-lyrics-standard.png" alt="Standard lyrics window" width="420"> |
+
+| Mini with Live Lyrics | Standalone Lyrics (Mini) |
+|:---:|:---:|
+| <img src="docs/images/screenshot-mini-lyrics.png" alt="Mini player with live lyrics" width="420"> | <img src="docs/images/screenshot-lyrics-mini.png" alt="Mini lyrics window" width="420"> |
+
+| Compact with Live Lyrics | Standalone Lyrics (Compact) |
+|:---:|:---:|
+| <img src="docs/images/screenshot-compact-lyrics.png" alt="Compact player with live lyrics" width="420"> | <img src="docs/images/screenshot-lyrics-compact.png" alt="Compact lyrics window" width="420"> |
 
 ## Requirements
 

@@ -1,35 +1,39 @@
 import AppKit
 import SwiftUI
 
+class PreferencesWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 class PreferencesWindowController: NSWindowController {
     convenience init(musicController: MusicController) {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 600),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+        // 540x600 card + 24px transparent shadow margin on each side = 588x648
+        let window = PreferencesWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 588, height: 648),
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         
         window.title = "Musi Settings"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         
         window.backgroundColor = .clear
         window.isOpaque = false
-        window.hasShadow = true
+        window.hasShadow = false // Disables the harsh rectangular AppKit shadow that bled through the glass
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        
-        window.standardWindowButton(.closeButton)?.isHidden = true
-        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        window.standardWindowButton(.zoomButton)?.isHidden = true
+        window.animationBehavior = .documentWindow
         
         self.init(window: window)
         
-        let contentView = PreferencesView().environmentObject(musicController)
-        window.contentView = NSHostingView(rootView: contentView)
+        let viewModel = SettingsViewModel(musicController: musicController)
+        let contentView = PreferencesView(viewModel: viewModel)
+        let hostingView = NSHostingView(rootView: contentView)
+        hostingView.wantsLayer = true
+        window.contentView = hostingView
         window.center()
     }
 }

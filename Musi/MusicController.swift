@@ -31,6 +31,8 @@ struct LyricLine: Identifiable, Hashable {
 }
 
 class MusicController: ObservableObject {
+    let isMock: Bool
+    
     // Playback state
     @Published var isPlaying      = false
     @Published var trackName      = "Not Playing"
@@ -170,7 +172,9 @@ class MusicController: ObservableObject {
         return URLSession(configuration: config)
     }()
 
-    init() {
+    init(isMock: Bool = false) {
+        self.isMock = isMock
+        guard !isMock else { return }
         setupObservers()
         updatePlaybackTimers(playing: false)
         pollState()
@@ -214,6 +218,14 @@ class MusicController: ObservableObject {
         pollState()
     }
     
+    var isUIVisible: Bool = false {
+        didSet {
+            if isUIVisible != oldValue {
+                updateScrubberTimer(playing: isPlaying)
+            }
+        }
+    }
+
     private func updatePlaybackTimers(playing: Bool) {
         updateSyncTimer(playing: playing)
         updateScrubberTimer(playing: playing)
@@ -233,12 +245,12 @@ class MusicController: ObservableObject {
         scrubberTimer?.invalidate()
         scrubberTimer = nil
         
-        guard playing else { return }
+        guard playing && isUIVisible else { return }
         
-        scrubberTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        scrubberTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self = self else { return }
             if self.isPlaying && !self.isScrubbing {
-                self.currentTime += 0.1
+                self.currentTime += 0.25
                 if self.currentTime > self.duration {
                     self.currentTime = self.duration
                 }
@@ -248,6 +260,7 @@ class MusicController: ObservableObject {
     }
 
     private func pollState() {
+        guard !isMock else { return }
         metadataQueue.async { [weak self] in
             guard let self else { return }
             
@@ -385,6 +398,7 @@ class MusicController: ObservableObject {
     }
 
     func fetchLyrics(track: String, artist: String, duration: Double) {
+        guard !isMock else { return }
         currentLyricDataTask?.cancel()
         currentLyricDataTask = nil
         let requestId = UUID()
@@ -745,6 +759,7 @@ class MusicController: ObservableObject {
     }
     
     func fetchArtwork() {
+        guard !isMock else { return }
         currentArtworkDataTask?.cancel()
         currentArtworkDataTask = nil
 
@@ -848,6 +863,7 @@ class MusicController: ObservableObject {
     // MARK: – Playlists
     
     func refreshPlaylists() {
+        guard !isMock else { return }
         let appName = self.resolvedPlayer
         
         if appName == "Spotify" {

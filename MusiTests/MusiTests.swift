@@ -106,4 +106,16 @@ struct MusiTests {
         #expect(clampVolume(150.0) == 100.0)
         #expect(clampVolume(65.5) == 65.5)
     }
+
+    @Test func testSettingsAppearanceModes() throws {
+        let modes = SettingsAppearanceMode.allCases
+        #expect(modes.count == 3)
+        #expect(SettingsAppearanceMode.dark.rawValue == "Dark")
+        #expect(SettingsAppearanceMode.light.rawValue == "Light")
+        #expect(SettingsAppearanceMode.system.rawValue == "System")
+        
+        #expect(!SettingsAppearanceMode.dark.iconName.isEmpty)
+        #expect(!SettingsAppearanceMode.light.iconName.isEmpty)
+        #expect(!SettingsAppearanceMode.system.iconName.isEmpty)
+    }
 }
