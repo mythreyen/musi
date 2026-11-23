@@ -62,7 +62,7 @@ enum SnapshotGenerator {
             .environment(\.forceControlsVisible, false)
             .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
             .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
-            .padding(34)
+            .padding(95)
         save(render(view: standardView), to: targetDir.appendingPathComponent("screenshot-standard.png"))
         
         // 2. Mini Player (Medium view with real album art, full-width playback bar, and title)
@@ -74,7 +74,7 @@ enum SnapshotGenerator {
             .environment(\.forceControlsVisible, false)
             .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
             .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
-            .padding(34)
+            .padding(95)
         save(render(view: miniView), to: targetDir.appendingPathComponent("screenshot-mini.png"))
         
         // 3. Compact Player (Smallest view with full real album art and bottom scrubber)
@@ -86,7 +86,7 @@ enum SnapshotGenerator {
             .environment(\.forceControlsVisible, false)
             .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
             .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
-            .padding(34)
+            .padding(95)
         save(render(view: compactView), to: targetDir.appendingPathComponent("screenshot-compact.png"))
         
         // 4. Live Lyrics Window (Standard size: 280x570)
@@ -98,7 +98,7 @@ enum SnapshotGenerator {
             .environment(\.forceControlsVisible, false)
             .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
             .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
-            .padding(34)
+            .padding(95)
         save(render(view: lyricsStandardView), to: targetDir.appendingPathComponent("screenshot-lyrics.png"))
         save(render(view: lyricsStandardView), to: targetDir.appendingPathComponent("screenshot-lyrics-standard.png"))
         
@@ -111,7 +111,7 @@ enum SnapshotGenerator {
             .environment(\.forceControlsVisible, false)
             .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
             .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
-            .padding(34)
+            .padding(95)
         save(render(view: lyricsMiniView), to: targetDir.appendingPathComponent("screenshot-lyrics-mini.png"))
         
         // 4c. Live Lyrics Window (Compact form factor height: 280x260)
@@ -123,7 +123,7 @@ enum SnapshotGenerator {
             .environment(\.forceControlsVisible, false)
             .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
             .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
-            .padding(34)
+            .padding(95)
         save(render(view: lyricsCompactView), to: targetDir.appendingPathComponent("screenshot-lyrics-compact.png"))
         
         // 5. Settings Window (Dark Mode)
@@ -131,6 +131,9 @@ enum SnapshotGenerator {
         let vmDark = SettingsViewModel(musicController: mock)
         vmDark.settingsAppearance = SettingsAppearanceMode.dark.rawValue
         let settingsDarkView = PreferencesView(viewModel: vmDark, initialTab: .appearance)
+            .shadow(color: .black.opacity(0.48), radius: 26, x: 0, y: 14)
+            .shadow(color: .black.opacity(0.20), radius: 8, x: 0, y: 2)
+            .padding(140)
         save(render(view: settingsDarkView), to: targetDir.appendingPathComponent("screenshot-settings-dark.png"))
         
         // 6. Settings Window (Light Mode)
@@ -138,6 +141,9 @@ enum SnapshotGenerator {
         let vmLight = SettingsViewModel(musicController: mock)
         vmLight.settingsAppearance = SettingsAppearanceMode.light.rawValue
         let settingsLightView = PreferencesView(viewModel: vmLight, initialTab: .appearance)
+            .shadow(color: .black.opacity(0.35), radius: 26, x: 0, y: 14)
+            .shadow(color: .black.opacity(0.16), radius: 8, x: 0, y: 2)
+            .padding(140)
         save(render(view: settingsLightView), to: targetDir.appendingPathComponent("screenshot-settings-light.png"))
         
         // 7a. Standard Player + Lyrics Docked (Hero Docked Player)
@@ -153,7 +159,7 @@ enum SnapshotGenerator {
         .environment(\.forceControlsVisible, false)
         .shadow(color: .black.opacity(0.50), radius: 30, x: 0, y: 16)
         .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 3)
-        .padding(36)
+        .padding(110)
         save(render(view: standardDockedView), to: targetDir.appendingPathComponent("screenshot-standard-lyrics.png"))
         save(render(view: standardDockedView), to: targetDir.appendingPathComponent("musi-player.png"))
         
@@ -170,7 +176,7 @@ enum SnapshotGenerator {
         .environment(\.forceControlsVisible, false)
         .shadow(color: .black.opacity(0.50), radius: 30, x: 0, y: 16)
         .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 3)
-        .padding(36)
+        .padding(110)
         save(render(view: miniDockedView), to: targetDir.appendingPathComponent("screenshot-mini-lyrics.png"))
         
         // 7c. Compact Player + Lyrics Docked (top-aligned, height 260)
@@ -186,7 +192,7 @@ enum SnapshotGenerator {
         .environment(\.forceControlsVisible, false)
         .shadow(color: .black.opacity(0.50), radius: 30, x: 0, y: 16)
         .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 3)
-        .padding(36)
+        .padding(110)
         save(render(view: compactDockedView), to: targetDir.appendingPathComponent("screenshot-compact-lyrics.png"))
         
         // 8. Repository Showcase Banner (Featuring ALL 4 layouts: Standard, Mini, Compact, and Lyrics)
