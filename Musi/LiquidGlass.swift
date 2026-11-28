@@ -166,6 +166,7 @@ struct LiquidGlassCapsuleBackground: View {
                     lineWidth: 0.85
                 )
         }
+        .clipShape(Capsule())
         .shadow(
             color: isActive && tint != nil ? tint!.opacity(isLight ? 0.25 : 0.35) : Color.black.opacity(isLight ? (isHovered ? 0.12 : 0.06) : (isHovered ? 0.25 : 0.16)),
             radius: isHovered ? 6 : 3.5,
@@ -237,6 +238,7 @@ struct LiquidGlassCardBackground: View {
                     lineWidth: 0.85
                 )
         }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .shadow(
             color: isActive && tint != nil ? tint!.opacity(isLight ? 0.25 : 0.35) : Color.black.opacity(isLight ? (isHovered ? 0.10 : 0.05) : (isHovered ? 0.24 : 0.12)),
             radius: isHovered ? 8 : 4,

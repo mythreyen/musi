@@ -7,6 +7,8 @@
 
 import Testing
 import Foundation
+import AppKit
+import SwiftUI
 import Carbon
 @testable import Musi
 
@@ -117,5 +119,121 @@ struct MusiTests {
         #expect(!SettingsAppearanceMode.dark.iconName.isEmpty)
         #expect(!SettingsAppearanceMode.light.iconName.isEmpty)
         #expect(!SettingsAppearanceMode.system.iconName.isEmpty)
+    }
+
+    @Test func testPlaylistExpandedResetsWhenLeavingStandardStyle() throws {
+        let hadSavedStyle = UserDefaults.standard.object(forKey: "playerStyle")
+        defer {
+            if let hadSavedStyle {
+                UserDefaults.standard.set(hadSavedStyle, forKey: "playerStyle")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "playerStyle")
+            }
+        }
+
+        let controller = MusicController(isMock: true)
+        controller.playerStyle = .standard
+        controller.playlistExpanded = true
+        #expect(controller.playlistExpanded == true)
+
+        controller.playerStyle = .mini
+        #expect(controller.playlistExpanded == false)
+
+        controller.playerStyle = .standard
+        controller.playlistExpanded = true
+        controller.playerStyle = .compact
+        #expect(controller.playlistExpanded == false)
+    }
+
+    @MainActor
+    @Test func testScrubberBlocksWindowDragAndUpdatesTime() throws {
+        let controller = MusicController(isMock: true)
+        controller.duration = 200
+        controller.currentTime = 20
+
+        let panel = MusicBarPanel()
+        panel.setFrame(NSRect(x: 200, y: 200, width: 300, height: 100), display: false)
+        let hostingView = NSHostingView(
+            rootView: ZStack {
+                Color.black
+                ScrubberView()
+                    .padding(.horizontal, 24)
+                    .environmentObject(controller)
+            }
+            .frame(width: 300, height: 100)
+        )
+        panel.contentView = hostingView
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+
+        panel.layoutIfNeeded()
+        hostingView.layoutSubtreeIfNeeded()
+
+        // Find the SliderDragNSView inside ScrubberView so we test its exact hit target
+        func findSliderOverlay(in view: NSView) -> SliderDragNSView? {
+            if let overlay = view as? SliderDragNSView { return overlay }
+            for subview in view.subviews {
+                if let match = findSliderOverlay(in: subview) { return match }
+            }
+            return nil
+        }
+
+        let overlay = try #require(findSliderOverlay(in: hostingView))
+        #expect(overlay.mouseDownCanMoveWindow == false)
+
+        let overlayFrame = overlay.convert(overlay.bounds, to: nil)
+        let startPoint = NSPoint(x: overlayFrame.minX + overlayFrame.width * 0.25, y: overlayFrame.midY)
+        let hitView = panel.contentView?.hitTest(startPoint)
+        #expect(hitView === overlay)
+        #expect(hitView?.mouseDownCanMoveWindow == false)
+
+        let initialOrigin = panel.frame.origin
+        let down = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: startPoint,
+            modifierFlags: [],
+            timestamp: 1.0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1.0
+        ))
+        let dragPoint = NSPoint(x: overlayFrame.minX + overlayFrame.width * 0.75, y: overlayFrame.midY + 25)
+        let drag = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDragged,
+            location: dragPoint,
+            modifierFlags: [],
+            timestamp: 1.05,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 1.0
+        ))
+        let up = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: dragPoint,
+            modifierFlags: [],
+            timestamp: 1.1,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            eventNumber: 3,
+            clickCount: 1,
+            pressure: 0.0
+        ))
+
+        panel.sendEvent(down)
+        #expect(controller.isScrubbing == true)
+        #expect(abs(controller.currentTime - 50) < 2.0)
+
+        panel.sendEvent(drag)
+        #expect(controller.isScrubbing == true)
+        #expect(abs(controller.currentTime - 150) < 2.0)
+
+        panel.sendEvent(up)
+        #expect(controller.isScrubbing == false)
+        #expect(abs(controller.currentTime - 150) < 2.0)
+        #expect(panel.frame.origin == initialOrigin)
     }
 }

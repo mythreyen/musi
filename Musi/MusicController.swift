@@ -84,7 +84,8 @@ class MusicController: ObservableObject {
     @Published var trackToastMessage: String? = nil
     @Published var lastTrackName = ""
     
-    @Published var playlistExpanded: Bool  = false
+    @Published var playlistExpanded: Bool = false
+    @Published var isFetchingPlaylists: Bool = false
     @Published var isPinned: Bool = false
     @Published var dominantColor: NSColor = NSColor(hue: 0.72, saturation: 0.45, brightness: 0.45, alpha: 1)
     
@@ -105,7 +106,12 @@ class MusicController: ObservableObject {
     
     // Form Factor, Lock State & Controls Visibility
     @Published var playerStyle: PlayerStyle = PlayerStyle(rawValue: UserDefaults.standard.integer(forKey: "playerStyle")) ?? .standard {
-        didSet { UserDefaults.standard.set(playerStyle.rawValue, forKey: "playerStyle") }
+        didSet {
+            UserDefaults.standard.set(playerStyle.rawValue, forKey: "playerStyle")
+            if playerStyle != .standard && playlistExpanded {
+                playlistExpanded = false
+            }
+        }
     }
     
     @Published var isWindowLocked: Bool = UserDefaults.standard.bool(forKey: "isWindowLocked") {
@@ -867,9 +873,14 @@ class MusicController: ObservableObject {
         let appName = self.resolvedPlayer
         
         if appName == "Spotify" {
-            DispatchQueue.main.async { [weak self] in self?.playlists = [] }
+            DispatchQueue.main.async { [weak self] in
+                self?.isFetchingPlaylists = false
+                self?.playlists = []
+            }
             return
         }
+        
+        DispatchQueue.main.async { [weak self] in self?.isFetchingPlaylists = true }
         
         metadataQueue.async { [weak self] in
             guard let self else { return }
@@ -902,7 +913,10 @@ class MusicController: ObservableObject {
                 }
             }
             
-            DispatchQueue.main.async { [weak self] in self?.playlists = uniquePlaylists }
+            DispatchQueue.main.async { [weak self] in
+                self?.playlists = uniquePlaylists
+                self?.isFetchingPlaylists = false
+            }
         }
     }
     

@@ -13,6 +13,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private var menuBarAnimator: MenuBarAnimator?
     private var cancellables = Set<AnyCancellable>()
+    private var isResizingPanel = false
+    private var isHidingMainPanel = false
+    private var isUpdatingLyricsFrame = false
     
     // Panel state tracking
     private enum LyricsSide { case left, right }
@@ -41,11 +44,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Initialize Panels
         panel = MusicBarPanel()
         panel.delegate = self
-        panel.contentView = NSHostingView(rootView: PlayerView().environmentObject(musicController))
+        let playerHosting = NSHostingView(rootView: PlayerView().environmentObject(musicController))
+        playerHosting.sizingOptions = []
+        panel.contentView = playerHosting
         
         lyricsPanel = MusicBarPanel()
         lyricsPanel.delegate = self
-        lyricsPanel.contentView = NSHostingView(rootView: LyricsWindowView().environmentObject(musicController))
+        let lyricsHosting = NSHostingView(rootView: LyricsWindowView().environmentObject(musicController))
+        lyricsHosting.sizingOptions = []
+        lyricsPanel.contentView = lyricsHosting
 
         setupObservers()
         setupEventMonitors()
@@ -250,28 +257,37 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .center: startFrame.origin.y += 15
         }
 
+        isHidingMainPanel = false
         panel.setFrame(startFrame, display: false)
         panel.alphaValue = 0
         musicController.isUIVisible = true
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
 
-        if musicController.showLyrics && musicController.isLyricsMagnetic {
-            updateLyricsPanelPosition(animate: false, forceSnap: true)
-            if !(panel.childWindows?.contains(lyricsPanel) ?? false) {
-                panel.addChildWindow(lyricsPanel, ordered: .above)
+        if musicController.showLyrics {
+            if musicController.isLyricsMagnetic {
+                updateLyricsPanelPosition(animate: false, forceSnap: true)
+                if !(panel.childWindows?.contains(lyricsPanel) ?? false) {
+                    panel.addChildWindow(lyricsPanel, ordered: .above)
+                }
+            } else if lyricsPanel.isVisible {
+                resizeStandaloneLyricsPanel(for: musicController.playerStyle, playlistExpanded: musicController.playlistExpanded, animate: true)
             }
         }
 
-        NSAnimationContext.runAnimationGroup { ctx in
+        isResizingPanel = true
+        NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.3
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
             panel.animator().setFrame(finalFrame, display: true)
             panel.animator().alphaValue = 1
-        }
+        }, completionHandler: {
+            self.isResizingPanel = false
+        })
     }
 
     func hideMainPanel() {
+        isHidingMainPanel = true
         musicController.playlistExpanded = false
         musicController.isUIVisible = lyricsPanel?.isVisible ?? false
         
@@ -313,6 +329,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.animator().alphaValue = 0
         }, completionHandler: {
             self.panel.orderOut(nil)
+            self.isHidingMainPanel = false
         })
     }
     
@@ -325,6 +342,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let finalFrame = target.frame
             let startFrame = NSRect(x: finalFrame.minX, y: finalFrame.minY + 15, width: finalFrame.width, height: finalFrame.height)
             
+            isUpdatingLyricsFrame = true
             if !lyricsPanel.isVisible {
                 lyricsPanel.setFrame(startFrame, display: false)
                 currentLyricsSide = target.side
@@ -339,16 +357,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 panel.addChildWindow(lyricsPanel, ordered: .above)
             }
             
-            NSAnimationContext.runAnimationGroup { ctx in
+            NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.3
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
                 lyricsPanel.animator().setFrame(finalFrame, display: true)
                 lyricsPanel.animator().alphaValue = 1
-            }
+            }, completionHandler: {
+                self.isUpdatingLyricsFrame = false
+            })
         } else {
             let currentFrame = lyricsPanel.frame
             let endFrame = NSRect(x: currentFrame.minX, y: currentFrame.minY + 15, width: currentFrame.width, height: currentFrame.height)
             
+            isUpdatingLyricsFrame = true
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.2
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
@@ -357,15 +378,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }, completionHandler: {
                 self.panel.removeChildWindow(self.lyricsPanel)
                 self.lyricsPanel.orderOut(nil)
+                self.isUpdatingLyricsFrame = false
             })
         }
     }
     
-    private func calculateTargetLyricsFrame() -> (frame: NSRect, side: LyricsSide) {
-        let mainFrame = panel.frame
+    private func calculateTargetLyricsFrame(forMainFrame mainFrameOverride: NSRect? = nil) -> (frame: NSRect, side: LyricsSide) {
+        let mainFrame = mainFrameOverride ?? panel.frame
         let gap: CGFloat = 8
         let lWidth: CGFloat = 280
-        let lHeight: CGFloat = mainFrame.height < 200 ? 380 : mainFrame.height
+        let lHeight: CGFloat = mainFrameOverride != nil
+            ? (mainFrame.height < 200 ? 380 : mainFrame.height)
+            : targetLyricsHeight(for: musicController.playerStyle, playlistExpanded: musicController.playlistExpanded)
         
         guard let screen = panel.screen ?? NSScreen.main else {
             return (NSRect(x: mainFrame.maxX + gap, y: mainFrame.maxY - lHeight, width: lWidth, height: lHeight), .right)
@@ -417,15 +441,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             
             let shouldAnimate = animate && !sideChanged
             
+            isUpdatingLyricsFrame = true
             if shouldAnimate {
-                NSAnimationContext.runAnimationGroup { ctx in
+                NSAnimationContext.runAnimationGroup({ ctx in
                     ctx.duration = 0.4
                     ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
                     ctx.allowsImplicitAnimation = true
                     lyricsPanel.animator().setFrame(newFrame, display: true)
-                }
+                }, completionHandler: {
+                    self.isUpdatingLyricsFrame = false
+                })
             } else {
                 lyricsPanel.setFrame(newFrame, display: true)
+                isUpdatingLyricsFrame = false
             }
         }
     }
@@ -433,7 +461,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Window Delegate & Utilities
     
     func windowWillMove(_ notification: Notification) {
-        if notification.object as? NSWindow == lyricsPanel {
+        if notification.object as? NSWindow == lyricsPanel,
+           !isUpdatingLyricsFrame,
+           !isResizingPanel,
+           lyricsPanel.frame.contains(NSEvent.mouseLocation) {
             if musicController.isLyricsMagnetic {
                 DispatchQueue.main.async { [weak self] in
                     self?.musicController.isLyricsMagnetic = false
@@ -443,7 +474,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) {
-        if notification.object as? NSWindow == panel {
+        if notification.object as? NSWindow == panel, !isResizingPanel, !isHidingMainPanel, panel.isVisible {
             let anchorX = panel.frame.midX
             let anchorY = panel.frame.maxY
             UserDefaults.standard.set(Double(anchorX), forKey: "anchorX")
@@ -464,12 +495,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    private func targetLyricsHeight(for style: PlayerStyle, playlistExpanded: Bool) -> CGFloat {
+        switch style {
+        case .standard: return playlistExpanded ? 735 : 570
+        case .mini:     return 380
+        case .compact:  return 260
+        }
+    }
+
+    private func resizeStandaloneLyricsPanel(for style: PlayerStyle, playlistExpanded: Bool, animate: Bool) {
+        guard lyricsPanel != nil, musicController.showLyrics, lyricsPanel.isVisible else { return }
+
+        let targetSize = NSSize(width: 280, height: targetLyricsHeight(for: style, playlistExpanded: playlistExpanded))
+        guard lyricsPanel.frame.size != targetSize else { return }
+
+        let currentTopY = lyricsPanel.frame.maxY
+        var newFrame = NSRect(
+            x: lyricsPanel.frame.origin.x,
+            y: currentTopY - targetSize.height,
+            width: targetSize.width,
+            height: targetSize.height
+        )
+
+        if let screen = lyricsPanel.screen ?? panel?.screen ?? NSScreen.main {
+            newFrame.origin.y = max(screen.visibleFrame.minY + 4, min(newFrame.origin.y, screen.visibleFrame.maxY - targetSize.height - 4))
+            newFrame.origin.x = max(screen.visibleFrame.minX + 8, min(newFrame.origin.x, screen.visibleFrame.maxX - targetSize.width - 8))
+        }
+
+        isUpdatingLyricsFrame = true
+        if animate {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.5
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
+                ctx.allowsImplicitAnimation = true
+                lyricsPanel.animator().setFrame(newFrame, display: true)
+            }, completionHandler: {
+                self.isUpdatingLyricsFrame = false
+            })
+        } else {
+            lyricsPanel.setFrame(newFrame, display: true)
+            isUpdatingLyricsFrame = false
+        }
+    }
+
     private func updatePanelSize(for style: PlayerStyle, playlistExpanded: Bool) {
-        guard panel != nil else { return }
+        guard panel != nil, !isHidingMainPanel else { return }
         panel.styleMask.remove(.resizable)
         
         let targetSize = getTargetSize(for: style, playlistExpanded: playlistExpanded)
-        guard panel.frame.size != targetSize else { return }
+        let panelNeedsResize = panel.frame.size != targetSize
 
         let currentTopY = panel.frame.maxY
         let currentMidX = panel.frame.midX
@@ -479,21 +553,68 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         frame.origin.y = currentTopY - targetSize.height
         frame.origin.x = currentMidX - (targetSize.width / 2)
 
-        if let screen = NSScreen.main {
+        if let screen = panel.screen ?? NSScreen.main {
             frame.origin.y = max(frame.origin.y, screen.visibleFrame.minY + 4)
             frame.origin.x = max(screen.visibleFrame.minX + 8, min(frame.origin.x, screen.visibleFrame.maxX - targetSize.width - 8))
         }
 
+        guard panel.isVisible else {
+            if panelNeedsResize {
+                panel.setFrame(frame, display: false)
+            }
+            resizeStandaloneLyricsPanel(for: style, playlistExpanded: playlistExpanded, animate: true)
+            return
+        }
+
+        let syncLyrics = musicController.showLyrics && musicController.isLyricsMagnetic && lyricsPanel.isVisible
+        if !panelNeedsResize {
+            if syncLyrics {
+                updateLyricsPanelPosition(animate: true, forceSnap: true)
+            } else {
+                resizeStandaloneLyricsPanel(for: style, playlistExpanded: playlistExpanded, animate: true)
+            }
+            return
+        }
+
+        var lyricsTargetFrame: NSRect? = nil
+        var sideChanged = false
+        if syncLyrics {
+            let target = calculateTargetLyricsFrame(forMainFrame: frame)
+            sideChanged = currentLyricsSide != target.side
+            currentLyricsSide = target.side
+            lyricsTargetFrame = target.frame
+            if panel.childWindows?.contains(lyricsPanel) == true {
+                panel.removeChildWindow(lyricsPanel)
+            }
+        }
+
+        isResizingPanel = true
+        if syncLyrics { isUpdatingLyricsFrame = true }
+        if sideChanged, let lFrame = lyricsTargetFrame {
+            lyricsPanel.setFrame(lFrame, display: true)
+        }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.5
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
             ctx.allowsImplicitAnimation = true
             panel.animator().setFrame(frame, display: true)
+            if !sideChanged, let lFrame = lyricsTargetFrame {
+                lyricsPanel.animator().setFrame(lFrame, display: true)
+            }
         }, completionHandler: {
-            if self.musicController.showLyrics && self.musicController.isLyricsMagnetic {
-                self.updateLyricsPanelPosition(animate: true, forceSnap: true)
+            self.isResizingPanel = false
+            self.isUpdatingLyricsFrame = false
+            if self.panel.isVisible && self.musicController.showLyrics && self.musicController.isLyricsMagnetic {
+                if !(self.panel.childWindows?.contains(self.lyricsPanel) ?? false) {
+                    self.panel.addChildWindow(self.lyricsPanel, ordered: .above)
+                }
+                self.updateLyricsPanelPosition(animate: false, forceSnap: true)
             }
         })
+
+        if !syncLyrics {
+            resizeStandaloneLyricsPanel(for: style, playlistExpanded: playlistExpanded, animate: true)
+        }
     }
 
     private func handleMediaHotkey(_ event: NSEvent) -> Bool {

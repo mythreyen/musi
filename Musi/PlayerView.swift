@@ -12,6 +12,13 @@ private struct IsSnapshotModeKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
+private struct HeaderToolsVisibleKey: PreferenceKey {
+    static var defaultValue: Bool = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 extension EnvironmentValues {
     var forceControlsVisible: Bool {
         get { self[ForceControlsVisibleKey.self] }
@@ -30,19 +37,36 @@ extension EnvironmentValues {
 
 struct PlayerView: View {
     @EnvironmentObject var music: MusicController
+    @State private var isHeaderToolsVisible = false
+
+    private var statusPillTopPadding: CGFloat {
+        switch music.playerStyle {
+        case .standard:
+            return isHeaderToolsVisible ? 58 : 16
+        case .mini:
+            return isHeaderToolsVisible ? 42 : 8
+        case .compact:
+            return isHeaderToolsVisible ? 48 : 14
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
-            switch music.playerStyle {
-            case .standard:
-                StandardPlayerView()
-                    .transition(.liquid)
-            case .mini:
-                MiniPlayerView()
-                    .transition(.liquid)
-            case .compact:
-                CompactPlayerView()
-                    .transition(.liquid)
+            Group {
+                switch music.playerStyle {
+                case .standard:
+                    StandardPlayerView()
+                        .transition(.liquid)
+                case .mini:
+                    MiniPlayerView()
+                        .transition(.liquid)
+                case .compact:
+                    CompactPlayerView()
+                        .transition(.liquid)
+                }
+            }
+            .onPreferenceChange(HeaderToolsVisibleKey.self) { visible in
+                isHeaderToolsVisible = visible
             }
             
             VStack(spacing: 8) {
@@ -76,9 +100,12 @@ struct PlayerView: View {
                             .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 6)
                     }
                 }
+                .allowsHitTesting(false)
                 .zIndex(10)
             }
-            .padding(.top, music.playerStyle == .mini ? 8 : 16)
+            .padding(.top, statusPillTopPadding)
+            .padding(.trailing, (music.playerStyle == .mini && music.showPlaybackControls && isHeaderToolsVisible) ? 140 : 0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isHeaderToolsVisible)
             .zIndex(999)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -142,139 +169,147 @@ struct StandardPlayerView: View {
     @State private var isHoveringApp = false
     @State private var cursorLocation: CGPoint? = nil
     @State private var isHoveringHeader = false
-    @State private var isHoveringTransport = false
-    @State private var isHoveringPlaylist = false
 
     var body: some View {
         let isHeaderVisible = forceControlsVisible || (isHoveringApp && ((cursorLocation.map { $0.y < 95 } ?? false) || isHoveringHeader))
-        let isTransportVisible = forceControlsVisible || (isHoveringApp && ((cursorLocation.map { $0.y >= 300 && $0.y <= 515 } ?? false) || isHoveringTransport))
-        let isPlaylistVisible = isSnapshotMode || music.playlistExpanded || (isHoveringApp && ((cursorLocation.map { $0.y > 470 } ?? false) || isHoveringPlaylist))
+        let showTransport = music.showPlaybackControls && (!isSnapshotMode || forceControlsVisible)
 
-        ZStack(alignment: .top) {
-            
-            if isSnapshotMode {
-                if let img = music.albumArt {
-                    Image(nsImage: img)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 360, height: 570, alignment: .top)
-                        .clipped()
-                } else {
-                    PlaceholderArtBackground()
-                        .frame(width: 360, height: 570)
-                }
-            } else {
-                ZStack {
-                    if let img = music.albumArt {
-                        Image(nsImage: img)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .id("standardAlbumArt")
-                    } else {
-                        PlaceholderArtBackground()
-                            .id("placeholder")
+        // Use flexible Color.black base + overlay(alignment: .top) so outer card corners
+        // and border follow the live NSWindow height smoothly at every animation frame.
+        Color.black
+            .overlay(alignment: .top) {
+                ZStack(alignment: .top) {
+                    // Top 570pt Hero Artwork Layer (stays anchored so opening playlist never zooms/crops cover art)
+                    Group {
+                        if isSnapshotMode {
+                            if let img = music.albumArt {
+                                Image(nsImage: img)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: 360, height: 570, alignment: .top)
+                                    .clipped()
+                            } else {
+                                PlaceholderArtBackground()
+                                    .frame(width: 360, height: 570)
+                            }
+                        } else {
+                            ZStack {
+                                if let img = music.albumArt {
+                                    Image(nsImage: img)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                        .id("standardAlbumArt")
+                                } else {
+                                    PlaceholderArtBackground()
+                                        .id("placeholder")
+                                }
+                            }
+                            .transition(.asymmetric(
+                                insertion: .move(edge: music.isPlaying ? .trailing : .leading).combined(with: .opacity),
+                                removal: .move(edge: music.isPlaying ? .leading : .trailing).combined(with: .opacity)
+                            ))
+                            .animation(.easeInOut(duration: 0.6), value: music.albumArt)
+                            .frame(width: 360, height: 570, alignment: .top)
+                            .clipped()
+                            .overlay(
+                                TrackpadSwipeDetector(
+                                    onSwipeLeft: { music.nextTrack() },
+                                    onSwipeRight: { music.previousTrack() },
+                                    onScrollY: { delta in music.adjustVolume(delta: delta) }
+                                )
+                            )
+                            .onTapGesture {
+                                music.togglePlayPause()
+                            }
+                        }
                     }
-                }
-                .transition(.asymmetric(
-                    insertion: .move(edge: music.isPlaying ? .trailing : .leading).combined(with: .opacity),
-                    removal: .move(edge: music.isPlaying ? .leading : .trailing).combined(with: .opacity)
-                ))
-                .animation(.easeInOut(duration: 0.6), value: music.albumArt)
-                .frame(width: 360, height: music.playlistExpanded ? 735 : 570, alignment: .top)
-                .animation(.timingCurve(0.16, 1.0, 0.3, 1.0, duration: 0.5), value: music.playlistExpanded)
-                .clipped()
-                .overlay(
-                    TrackpadSwipeDetector(
-                        onSwipeLeft: { music.nextTrack() },
-                        onSwipeRight: { music.previousTrack() },
-                        onScrollY: { delta in music.adjustVolume(delta: delta) }
-                    )
-                )
-                .onTapGesture {
-                    music.togglePlayPause()
-                }
-            }
 
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 80)
-                
-                Spacer()
-                
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.4), .black.opacity(0.85), .black.opacity(0.95)],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: music.playlistExpanded ? 450 : 350)
-                .animation(isSnapshotMode ? nil : .timingCurve(0.16, 1.0, 0.3, 1.0, duration: 0.5), value: music.playlistExpanded)
-            }
-            .allowsHitTesting(false)
+                    // Scrim gradients over the 570pt artwork area, blending seamlessly into Color.black at y=570
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 80)
+                        
+                        Spacer(minLength: 0)
+                        
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.42), .black.opacity(0.88), .black],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 360)
+                    }
+                    .frame(width: 360, height: 570)
+                    .allowsHitTesting(false)
 
-            VStack(spacing: 0) {
-                HeaderBar(isVisible: isHeaderVisible)
-                    .onHover { isHoveringHeader = $0 }
-                
-                Spacer()
-                
-                StandardTrackInfoView()
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 12)
-                
-                ScrubberView()
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 10)
-                
-                if music.showPlaybackControls && isTransportVisible {
-                    TransportControls()
-                        .opacity(isTransportVisible ? 1.0 : 0.0)
-                        .scaleEffect(isTransportVisible ? 1.0 : 0.94)
-                        .allowsHitTesting(isTransportVisible)
-                        .animation(.easeInOut(duration: 0.22), value: isTransportVisible)
-                        .onHover { isHoveringTransport = $0 }
-                }
-                
-                if isPlaylistVisible {
-                    if !music.playlistExpanded {
+                    // Expanded Playlist Drawer (emerges smoothly below PlayPlaylistButtonOnly without pushing upper UI)
+                    if music.playlistExpanded {
+                        PlaylistListView()
+                            .frame(height: 153)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 558)
+                            .transition(.opacity.combined(with: .offset(y: -10)))
+                    }
+
+                    // Fixed 570pt Upper Player Chrome (title, scrubber, transport, and playlist toggle never jump)
+                    VStack(spacing: 0) {
+                        HeaderBar(isVisible: isHeaderVisible)
+                            .onHover { isHoveringHeader = $0 }
+                        
+                        Spacer(minLength: 0)
+                        
+                        StandardTrackInfoView()
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 14)
+                        
+                        ScrubberView()
+                            .padding(.horizontal, 24)
+                        
+                        if showTransport {
+                            TransportControls()
+                                .padding(.top, 16)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        }
+                        
                         PlayPlaylistButtonOnly()
                             .padding(.horizontal, 24)
-                            .padding(.top, (music.showPlaybackControls && isTransportVisible) ? 38 : 16)
+                            .padding(.top, showTransport ? 22 : 16)
                             .padding(.bottom, 24)
-                            .onHover { isHoveringPlaylist = $0 }
-                    } else {
-                        PlaylistListView()
-                            .padding(.horizontal, 24)
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
-                } else {
-                    Spacer().frame(height: 24)
+                    .frame(width: 360, height: 570)
+                }
+                .frame(width: 360, alignment: .top)
+            }
+            .frame(width: 360)
+            .frame(height: isSnapshotMode ? (music.playlistExpanded ? 735 : 570) : nil)
+            .frame(maxHeight: isSnapshotMode ? nil : .infinity)
+            .environment(\.colorScheme, .dark)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.25), .white.opacity(0.05), .clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.25), value: showTransport)
+            .animation(isSnapshotMode ? nil : .timingCurve(0.16, 1.0, 0.3, 1.0, duration: 0.45), value: music.playlistExpanded)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    isHoveringApp = true
+                    cursorLocation = location
+                case .ended:
+                    isHoveringApp = false
+                    cursorLocation = nil
                 }
             }
-            .frame(width: 360, height: music.playlistExpanded ? 735 : 570)
-        }
-        .frame(width: 360, height: music.playlistExpanded ? 735 : 570, alignment: .top)
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(0.25), .white.opacity(0.05), .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .onContinuousHover { phase in
-            switch phase {
-            case .active(let location):
-                isHoveringApp = true
-                cursorLocation = location
-            case .ended:
-                isHoveringApp = false
-                cursorLocation = nil
+            .onHover { hovering in
+                isHoveringApp = hovering
+                if !hovering { cursorLocation = nil }
             }
-        }
     }
 }
 
@@ -290,11 +325,10 @@ struct MiniPlayerView: View {
     @State private var isHoveringIcons = false
     @State private var isHoveringApp = false
     @State private var cursorLocation: CGPoint? = nil
-    @State private var isHoveringTransport = false
 
     var body: some View {
-        let isHeaderVisible = forceControlsVisible || (isHoveringApp && ((cursorLocation.map { $0.x > 270 && $0.y < 65 } ?? false) || isHoveringIcons))
-        let isTransportVisible = forceControlsVisible || (isHoveringApp && ((cursorLocation.map { $0.x > 270 && $0.y >= 45 } ?? false) || isHoveringTransport))
+        let isHeaderVisible = forceControlsVisible || (isHoveringApp && ((cursorLocation.map { $0.x > 290 && $0.y < 60 } ?? false) || isHoveringIcons))
+        let showTransport = music.showPlaybackControls && (!isSnapshotMode || forceControlsVisible)
 
         ZStack {
             
@@ -347,71 +381,80 @@ struct MiniPlayerView: View {
             .allowsHitTesting(false)
             
             HStack(spacing: 0) {
-                
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top) {
-                        MiniTrackInfoView()
-                        Spacer(minLength: 0)
-                        
-                        HStack(spacing: 14) {
-                            MiniUtilityButton(icon: "gearshape.fill", isActive: false) {
-                                (NSApp.delegate as? AppDelegate)?.openPreferences()
-                            }
-                            
-                            MiniUtilityButton(
-                                icon: music.sleepTimerRemaining != nil ? "moon.zzz.fill" : "moon.zzz",
-                                isActive: music.sleepTimerRemaining != nil
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.3)) { music.cycleSleepTimer() }
-                            }
-                            
-                            MiniUtilityButton(icon: music.showLyrics ? "quote.bubble.fill" : "quote.bubble", isActive: music.showLyrics) {
-                                withAnimation(.easeInOut(duration: 0.3)) { music.showLyrics.toggle() }
-                            }
-                            
-                            MiniUtilityButton(icon: music.isPinned ? "pin.fill" : "pin", isActive: music.isPinned) {
-                                withAnimation(.easeInOut) { music.isPinned.toggle() }
-                            }
-                            MiniUtilityButton(icon: closeHidesPanel ? "xmark" : "power", isActive: false) {
-                                if closeHidesPanel {
-                                    (NSApp.delegate as? AppDelegate)?.hideMainPanel()
-                                } else {
-                                    NSApplication.shared.terminate(nil)
-                                }
-                            }
-                        }
-                        .opacity(isHeaderVisible ? 1.0 : 0.0)
-                        .scaleEffect(isHeaderVisible ? 1.0 : 0.94)
-                        .allowsHitTesting(isHeaderVisible)
-                        .animation(.easeInOut(duration: 0.22), value: isHeaderVisible)
-                        .padding(12)
-                        .background(Color.white.opacity(0.0001))
-                        .onHover { isHoveringIcons = $0 }
-                        .padding(.top, -12)
-                        .padding(.trailing, -12)
-                    }
+                    MiniTrackInfoView()
+                        .padding(.trailing, (isHeaderVisible && !showTransport) ? 182 : 0)
+                        .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.2), value: isHeaderVisible)
                     
                     Spacer()
                     ScrubberView().padding(.bottom, 2)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, (music.showPlaybackControls && isTransportVisible) ? 16 : 0)
+                .padding(.trailing, showTransport ? 18 : 0)
                 
-                if music.showPlaybackControls && isTransportVisible {
+                if showTransport {
                     TransportControls()
                         .scaleEffect(0.82)
-                        .opacity(1.0)
-                        .allowsHitTesting(true)
+                        .frame(width: 174, height: 38)
+                        .offset(y: isHeaderVisible ? 12 : 0)
+                        .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.22), value: isHeaderVisible)
                         .transition(.opacity.combined(with: .scale(scale: 0.82)))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 24)
             .padding(.vertical, 22)
+
+            // Top-right window manipulation tools overlay (prevents title truncation and overlaps)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 12) {
+                        MiniUtilityButton(icon: "gearshape.fill", isActive: false) {
+                            (NSApp.delegate as? AppDelegate)?.openPreferences()
+                        }
+                        
+                        MiniUtilityButton(
+                            icon: music.sleepTimerRemaining != nil ? "moon.zzz.fill" : "moon.zzz",
+                            isActive: music.sleepTimerRemaining != nil
+                        ) {
+                            withAnimation(.easeInOut(duration: 0.3)) { music.cycleSleepTimer() }
+                        }
+                        
+                        MiniUtilityButton(icon: music.showLyrics ? "quote.bubble.fill" : "quote.bubble", isActive: music.showLyrics) {
+                            withAnimation(.easeInOut(duration: 0.3)) { music.showLyrics.toggle() }
+                        }
+                        
+                        MiniUtilityButton(icon: music.isPinned ? "pin.fill" : "pin", isActive: music.isPinned) {
+                            withAnimation(.easeInOut) { music.isPinned.toggle() }
+                        }
+                        MiniUtilityButton(icon: closeHidesPanel ? "xmark" : "power", isActive: false) {
+                            if closeHidesPanel {
+                                (NSApp.delegate as? AppDelegate)?.hideMainPanel()
+                            } else {
+                                NSApplication.shared.terminate(nil)
+                            }
+                        }
+                    }
+                    .opacity(isHeaderVisible ? 1.0 : 0.0)
+                    .scaleEffect(isHeaderVisible ? 1.0 : 0.94)
+                    .allowsHitTesting(isHeaderVisible)
+                    .animation(.easeInOut(duration: 0.22), value: isHeaderVisible)
+                    .padding(12)
+                    .background(Color.white.opacity(0.0001))
+                    .onHover { isHoveringIcons = $0 }
+                }
+                .padding(.top, 2)
+                .padding(.trailing, 2)
+                Spacer(minLength: 0)
+            }
+            .preference(key: HeaderToolsVisibleKey.self, value: isHeaderVisible)
         }
         .frame(width: 500, height: 140)
+        .environment(\.colorScheme, .dark)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.25), value: showTransport)
         .onContinuousHover { phase in
             switch phase {
             case .active(let location):
@@ -441,11 +484,10 @@ struct CompactPlayerView: View {
     @State private var isHovering = false
     @State private var isHoveringIcons = false
     @State private var cursorLocation: CGPoint? = nil
-    @State private var isHoveringTransport = false
     
     var body: some View {
         let isHeaderVisible = forceControlsVisible || (isHovering && ((cursorLocation.map { $0.y < 80 } ?? false) || isHoveringIcons))
-        let isTransportVisible = forceControlsVisible || (isHovering && ((cursorLocation.map { $0.y > 130 } ?? false) || isHoveringTransport))
+        let showTransport = music.showPlaybackControls && (!isSnapshotMode || forceControlsVisible)
 
         ZStack {
             
@@ -543,29 +585,31 @@ struct CompactPlayerView: View {
                         .background(Color.white.opacity(0.0001))
                         .onHover { isHoveringIcons = $0 }
                     }
+                    .preference(key: HeaderToolsVisibleKey.self, value: (isHovering || (isSnapshotMode && forceControlsVisible)) && isHeaderVisible)
                     
                     Spacer()
                     
                     VStack(spacing: 16) {
                         ScrubberView().padding(.horizontal, 24)
                         
-                        if music.showPlaybackControls && isTransportVisible {
+                        if showTransport {
                             TransportControls()
                                 .scaleEffect(0.85)
-                                .opacity(1.0)
-                                .allowsHitTesting(true)
+                                .frame(height: 40)
                                 .transition(.opacity.combined(with: .scale(scale: 0.85)))
                         }
-                    }.padding(.bottom, (music.showPlaybackControls && isTransportVisible) ? 24 : 18)
+                    }.padding(.bottom, showTransport ? 24 : 18)
                 }
             }
-            .opacity((isHovering || isSnapshotMode) ? 1 : 0)
-            .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.2), value: isHovering)
+            .opacity((isHovering || music.isScrubbing || isSnapshotMode) ? 1 : 0)
+            .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.2), value: isHovering || music.isScrubbing)
         }
         .frame(width: 260, height: 260)
+        .environment(\.colorScheme, .dark)
         .contentShape(Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        .animation(isSnapshotMode ? nil : .easeInOut(duration: 0.25), value: showTransport)
         .onContinuousHover { phase in
             switch phase {
             case .active(let location):
@@ -651,46 +695,55 @@ struct LyricsWindowView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 18) {
+                GeometryReader { geo in
+                    let h = geo.size.height
+                    let isCompact = h < 300
+                    let isMini = h >= 300 && h < 450
+                    let fontSize: CGFloat = isCompact ? 19 : (isMini ? 21 : 24)
+                    let spacing: CGFloat = isCompact ? 12 : (isMini ? 15 : 18)
+                    let hPadding: CGFloat = isCompact ? 20 : 24
+                    let edgeSpacer: CGFloat = isCompact ? 95 : (isMini ? 125 : 160)
+
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
                             if music.isFetchingLyrics {
                                 ProgressView()
                                     .scaleEffect(0.8)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.top, 160)
+                                    .frame(width: geo.size.width, height: h)
                             } else if let lyrics = music.lyrics, !lyrics.isEmpty {
-                                
-                                Spacer().frame(height: 160)
-                                
-                                ForEach(Array(lyrics.enumerated()), id: \.element.id) { index, line in
-                                    let isActive = music.activeLyricIndex == index
-                                    let isStatic = line.time == -1
-                                    let highlighted = isActive || isStatic
+                                VStack(alignment: .leading, spacing: spacing) {
+                                    Spacer().frame(height: edgeSpacer)
                                     
-                                    let scale: CGFloat = highlighted ? 1.0 : 0.82
-                                    let opacity: Double = highlighted ? 1.0 : 0.25
-                                    let blurRad: CGFloat = highlighted ? 0 : 2.5
-                                    
-                                    if line.text.trimmingCharacters(in: .whitespaces).isEmpty {
-                                        Spacer().frame(height: 14)
-                                    } else {
-                                        Text(line.text)
-                                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                                            .foregroundStyle(Color.white)
-                                            .opacity(opacity)
-                                            .blur(radius: blurRad)
-                                            .scaleEffect(scale, anchor: .leading)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(.horizontal, 24)
-                                            .id(index)
-                                            .onTapGesture {
-                                                if !isStatic { music.seek(to: line.time) }
-                                            }
+                                    ForEach(Array(lyrics.enumerated()), id: \.element.id) { index, line in
+                                        let isActive = music.activeLyricIndex == index
+                                        let isStatic = line.time == -1
+                                        let highlighted = isActive || isStatic
+                                        
+                                        let scale: CGFloat = highlighted ? 1.0 : 0.82
+                                        let opacity: Double = highlighted ? 1.0 : 0.25
+                                        let blurRad: CGFloat = highlighted ? 0 : 2.5
+                                        
+                                        if line.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                                            Spacer().frame(height: 14)
+                                        } else {
+                                            Text(line.text)
+                                                .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                                                .foregroundStyle(Color.white)
+                                                .opacity(opacity)
+                                                .blur(radius: blurRad)
+                                                .scaleEffect(scale, anchor: .leading)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.horizontal, hPadding)
+                                                .id(index)
+                                                .onTapGesture {
+                                                    if !isStatic { music.seek(to: line.time) }
+                                                }
+                                        }
                                     }
+                                    
+                                    Spacer().frame(height: edgeSpacer)
                                 }
-                                
-                                Spacer().frame(height: 160)
+                                .animation(.spring(response: 0.5, dampingFraction: 0.75, blendDuration: 0), value: music.activeLyricIndex)
                             } else {
                                 VStack(spacing: 12) {
                                     Image(systemName: "text.quote")
@@ -700,26 +753,31 @@ struct LyricsWindowView: View {
                                         .font(.system(size: 13, weight: .medium, design: .rounded))
                                         .foregroundStyle(.white.opacity(0.4))
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 160)
+                                .frame(width: geo.size.width, height: h)
                             }
                         }
-                        .animation(.spring(response: 0.5, dampingFraction: 0.75, blendDuration: 0), value: music.activeLyricIndex)
-                    }
-                    .onChange(of: music.activeLyricIndex) { newIndex in
-                        if let index = newIndex, index >= 0 {
-                            withAnimation(.spring(response: 0.8, dampingFraction: 0.85)) {
+                        .onChange(of: music.activeLyricIndex) { newIndex in
+                            if let index = newIndex, index >= 0 {
+                                withAnimation(.spring(response: 0.8, dampingFraction: 0.85)) {
+                                    proxy.scrollTo(index, anchor: .center)
+                                }
+                            } else if let lyrics = music.lyrics, !lyrics.isEmpty {
+                                withAnimation(.spring(response: 0.8, dampingFraction: 0.85)) {
+                                    proxy.scrollTo(0, anchor: .center)
+                                }
+                            }
+                        }
+                        .onChange(of: h) { _ in
+                            if let index = music.activeLyricIndex, index >= 0 {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    proxy.scrollTo(index, anchor: .center)
+                                }
+                            }
+                        }
+                        .onAppear {
+                            if let index = music.activeLyricIndex, index >= 0 {
                                 proxy.scrollTo(index, anchor: .center)
                             }
-                        } else if let lyrics = music.lyrics, !lyrics.isEmpty {
-                            withAnimation(.spring(response: 0.8, dampingFraction: 0.85)) {
-                                proxy.scrollTo(0, anchor: .center)
-                            }
-                        }
-                    }
-                    .onAppear {
-                        if let index = music.activeLyricIndex, index >= 0 {
-                            proxy.scrollTo(index, anchor: .center)
                         }
                     }
                 }
@@ -945,6 +1003,7 @@ struct HeaderBar: View {
         .padding(.trailing, 10)
         .padding(.top, 8)
         .padding(.bottom, 2)
+        .preference(key: HeaderToolsVisibleKey.self, value: showButtons)
     }
 }
 
@@ -1110,7 +1169,9 @@ struct PlayPlaylistButtonOnly: View {
         let isSpotify = music.resolvedPlayer == "Spotify"
         
         Button {
-            music.playlistExpanded.toggle()
+            withAnimation(.timingCurve(0.16, 1.0, 0.3, 1.0, duration: 0.45)) {
+                music.playlistExpanded.toggle()
+            }
             if music.playlistExpanded && !isSpotify {
                 music.refreshPlaylists()
             }
@@ -1131,6 +1192,7 @@ struct PlayPlaylistButtonOnly: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(isSpotify ? 0.3 : 0.6))
                     .rotationEffect(.degrees(music.playlistExpanded && !isSpotify ? 180 : 0))
+                    .animation(.timingCurve(0.16, 1.0, 0.3, 1.0, duration: 0.45), value: music.playlistExpanded)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -1154,21 +1216,39 @@ struct PlayPlaylistButtonOnly: View {
 
 struct PlaylistListView: View {
     @EnvironmentObject var music: MusicController
+    @Environment(\.isSnapshotMode) private var isSnapshotMode
+
+    private var playlistItemsStack: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(music.playlists.enumerated()), id: \.element) { idx, pl in
+                PlaylistRow(name: pl) { music.playPlaylist(pl) }
+                
+                if idx < music.playlists.count - 1 {
+                    Divider()
+                        .background(.white.opacity(0.1))
+                        .padding(.leading, 44)
+                        .padding(.trailing, 14)
+                        .padding(.vertical, 2)
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
     
     var body: some View {
         Group {
             if music.resolvedPlayer == "Spotify" {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     ZStack {
                         Circle()
-                            .fill(.white.opacity(0.06))
-                            .frame(width: 44, height: 44)
+                            .fill(.white.opacity(0.08))
+                            .frame(width: 40, height: 40)
                         Image(systemName: "lock.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.55))
                     }
                     
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Text("Playlists Locked")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.9))
@@ -1182,42 +1262,37 @@ struct PlaylistListView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 
+            } else if music.playlists.isEmpty {
+                VStack(spacing: 8) {
+                    if music.isFetchingPlaylists {
+                        ProgressView().scaleEffect(0.75)
+                        Text("Loading playlists…")
+                    } else {
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.white.opacity(0.35))
+                        Text("No playlists found")
+                    }
+                }
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isSnapshotMode {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) {
+                        playlistItemsStack
+                    }
             } else {
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(music.playlists.enumerated()), id: \.element) { idx, pl in
-                            PlaylistRow(name: pl) { music.playPlaylist(pl) }
-                            
-                            if idx < music.playlists.count - 1 {
-                                Divider()
-                                    .background(.white.opacity(0.1))
-                                    .padding(.leading, 42)
-                                    .padding(.trailing, 16)
-                                    .padding(.vertical, 2)
-                            }
-                        }
-                        if music.playlists.isEmpty {
-                            HStack(spacing: 6) { ProgressView().scaleEffect(0.7); Text("Loading playlists…") }
-                                .font(.system(size: 12, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.5))
-                                .padding(.vertical, 18)
-                        }
-                    }
-                    .padding(.top, 6)
-                    .padding(.bottom, 12)
+                    playlistItemsStack
                 }
             }
         }
         .background(
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
+            LiquidGlassCardBackground(cornerRadius: 20)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -1228,20 +1303,28 @@ struct PlaylistRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: "music.note.list").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6)).frame(width: 20)
-                Text(name).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: 20)
+                Text(name)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
                 Spacer()
-                Image(systemName: "play.circle.fill").font(.system(size: 13)).foregroundStyle(.white.opacity(hovered ? 0.8 : 0.3))
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(hovered ? 0.85 : 0.35))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .background(hovered ? Color.white.opacity(0.12) : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.vertical, 1)
         .onHover { hovered = $0 }
         .animation(.easeInOut(duration: 0.12), value: hovered)
@@ -1289,7 +1372,8 @@ struct LiquidGlassSlider: View {
 
     var body: some View {
         GeometryReader { geo in
-            let percent = max(0, min(1, (value - range.lowerBound) / (range.upperBound - range.lowerBound)))
+            let span = range.upperBound - range.lowerBound
+            let percent = span > 0 ? max(0, min(1, (value - range.lowerBound) / span)) : 0
             let fillWidth = max(0, geo.size.width * percent)
             
             ZStack(alignment: .leading) {
@@ -1300,30 +1384,21 @@ struct LiquidGlassSlider: View {
                 Capsule()
                     .fill(Color.white.opacity(0.95))
                     .frame(width: fillWidth)
-                    .animation(.interactiveSpring(response: 0.1, dampingFraction: 1.0), value: fillWidth)
+                    .animation(isDragging ? nil : .interactiveSpring(response: 0.1, dampingFraction: 1.0), value: fillWidth)
             }
             .clipShape(Capsule())
             .overlay(
                 Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
-            .contentShape(Capsule())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { val in
-                        if !isDragging {
-                            isDragging = true
-                            onEditingChanged?(true)
-                        }
-                        let p = max(0, min(1, val.location.x / geo.size.width))
-                        value = range.lowerBound + p * (range.upperBound - range.lowerBound)
-                    }
-                    .onEnded { val in
-                        let p = max(0, min(1, val.location.x / geo.size.width))
-                        value = range.lowerBound + p * (range.upperBound - range.lowerBound)
-                        isDragging = false
-                        onEditingChanged?(false)
-                    }
+            .overlay(
+                SliderDragOverlay(
+                    value: $value,
+                    range: range,
+                    isDragging: $isDragging,
+                    onEditingChanged: onEditingChanged
+                )
+                .frame(height: max(height, 24))
             )
         }
         .frame(height: height)
@@ -1470,16 +1545,107 @@ struct ScrubberView: View {
     }
 }
 
-struct WindowDragBlocker: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        return NonDraggingView()
+/// Handles mouse down/drag/up directly in AppKit so `isMovableByWindowBackground`
+/// never drags the panel while scrubbing or adjusting the volume slider.
+struct SliderDragOverlay: NSViewRepresentable {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    @Binding var isDragging: Bool
+    var onEditingChanged: ((Bool) -> Void)?
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
     }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    func makeNSView(context: Context) -> SliderDragNSView {
+        let view = SliderDragNSView()
+        view.onDragChanged = { fraction, started, ended in
+            context.coordinator.handleDrag(fraction: fraction, started: started, ended: ended)
+        }
+        view.onCancel = {
+            context.coordinator.cancelDrag()
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: SliderDragNSView, context: Context) {
+        context.coordinator.parent = self
+        nsView.onDragChanged = { fraction, started, ended in
+            context.coordinator.handleDrag(fraction: fraction, started: started, ended: ended)
+        }
+        nsView.onCancel = {
+            context.coordinator.cancelDrag()
+        }
+    }
+
+    final class Coordinator {
+        var parent: SliderDragOverlay
+
+        init(_ parent: SliderDragOverlay) {
+            self.parent = parent
+        }
+
+        func handleDrag(fraction: CGFloat, started: Bool, ended: Bool) {
+            if started && !parent.isDragging {
+                parent.isDragging = true
+                parent.onEditingChanged?(true)
+            }
+            let span = parent.range.upperBound - parent.range.lowerBound
+            if span > 0 {
+                parent.value = parent.range.lowerBound + Double(fraction) * span
+            }
+            if ended {
+                parent.isDragging = false
+                parent.onEditingChanged?(false)
+            }
+        }
+
+        func cancelDrag() {
+            guard parent.isDragging else { return }
+            parent.isDragging = false
+            parent.onEditingChanged?(false)
+        }
+    }
 }
 
-class NonDraggingView: NSView {
-    override var mouseDownCanMoveWindow: Bool {
-        return false
+final class SliderDragNSView: NSView {
+    var onDragChanged: ((CGFloat, Bool, Bool) -> Void)?
+    var onCancel: (() -> Void)?
+    private var isTracking = false
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard bounds.width > 0 else { return }
+        isTracking = true
+        onDragChanged?(fraction(for: event), true, false)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isTracking else { return }
+        onDragChanged?(fraction(for: event), false, false)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isTracking else { return }
+        isTracking = false
+        onDragChanged?(fraction(for: event), false, true)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil && isTracking {
+            isTracking = false
+            onCancel?()
+        }
+    }
+
+    private func fraction(for event: NSEvent) -> CGFloat {
+        guard bounds.width > 0 else { return 0 }
+        let localX = convert(event.locationInWindow, from: nil).x
+        return max(0, min(1, localX / bounds.width))
     }
 }
 
